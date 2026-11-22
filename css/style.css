@@ -1554,3 +1554,16 @@ main {
     border: none;
     border-radius: 0;
 }
+
+.hud-map {
+    display: block;
+    border: 1px solid var(--lijn);
+    border-radius: 8px;
+    background: rgba(4, 5, 9, 0.6);
+}
+
+@media (max-width: 640px) {
+    .hud-map {
+        display: none;
+    }
+}

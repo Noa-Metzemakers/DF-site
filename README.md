@@ -6,7 +6,7 @@ Statische HTML/CSS/JS, geen build step.
 ## Games
 - `index.html` — startpagina met links naar beide games en de besturing
 - `spel.html` — **Het Pad van Keldrin** (`js/spel.js`): interactief kies-je-pad tekstspel waarin je als Keldrin door het universum reist. Balans-meter (duisternis ↔ licht), geheugen-sterren die je kunt verliezen, verborgen keuzes en 9 einden (2 geheim).
-- `game3d.html` — **De Vijf Relikwieën** (`js/game3d.js`, Three.js r160 via CDN importmap): third-person 3D-avontuur in een mistig nachtlandschap. Verzamel de 5 gouden relikwieën, spreek Grimwick aan bij The Hollow Lantern, breek de eed van het water bij Varynth en versla boss Malagor op de gebroken troon. Vereist WebGL.
+- `game3d.html` — **De Vijf Relikwieën** (`js/game3d.js`, Three.js r160 via CDN importmap): third-person 3D-avontuur op een 600×600 kaart met bossen, struiken, paddenstoelen, 3 kastelen, watchtowers, steencirkels, een kerkhof, kampvuren, fakkelpaden, 24 vijanden (incl. bloedschimmen), 30 levensdrankjes en een minimap. Verzamel de 5 relikwieën, spreek Grimwick/Malthor/Twin Echoes/Waxen Trio/Varynth aan, breek de eed en versla Malagor op de gebroken troon. Vereist WebGL.
 
 ## Besturing
 - Tekstspel: klik door het verhaal en kies
@@ -20,7 +20,7 @@ NPC's, vijanden en de boss zijn standaard procedurale 3D-figuren. Wil je echte 3
 - `assets/models/grimwick.glb`, `varynth.glb`, `malthor.glb`, `twin.glb`, `trio.glb` (NPC's)
 - `assets/models/malagor.glb` (boss)
 
-De game laadt ze automatisch (GLTFLoader via CDN) en verbergt dan het standaardfiguur. Zonder GLB blijft het procedurale figuur actief.
+De game laadt ze automatisch (GLTFLoader via CDN, incl. Draco-gecomprimeerde GLB's) en verbergt dan het standaardfiguur. Zonder GLB blijft het procedurale figuur actief. Tip: comprimeer grote GLB's met `npx @gltf-transform/cli optimize in.glb out.glb --compress draco --texture-compress webp --texture-size 1024` — houd bestanden onder 100 MB (GitHub Pages served geen Git LFS; de web-uploadlimiet is 25 MB, groter gaat via `git push`).
 
 ## Lokaal draaien
 `python3 -m http.server 8000` → `http://localhost:8000`

@@ -10,11 +10,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hoek = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const KANS = (a, b) => a + Math.random() * (b - a);
 
-const WERELD = 200;
+const WERELD = 600;
 const RAND = WERELD / 2 - 3;
 const TROON = { x: 0, z: -62 };
 const POORT_Z = -52;
-const RELIKWIE_POS = [[35, -25], [-35, -35], [55, 25], [-55, -5], [15, 50]];
+const RELIKWIE_POS = [[120, -60], [-130, 40], [60, 140], [-60, -150], [150, 90]];
 
 const QUEST_TEKSTEN = [
     'Zoek Grimwick bij The Hollow Lantern — volg het warme licht in het westen',
@@ -59,11 +59,13 @@ const speler = {
 let world = null;
 let vijanden = [];
 let orbs = [];
+let drankjes = [];
 let deeltjes = [];
 let dialoog = null;
 let audioCtx = null;
 let ambient = null;
 let tijdAcc = 0;
+let mapAcc = 0;
 let tTot = 0;
 
 let GLTFLoader = null;
@@ -298,7 +300,7 @@ function maakGrondTextuur() {
         const t = new THREE.CanvasTexture(c);
         t.wrapS = THREE.RepeatWrapping;
         t.wrapT = THREE.RepeatWrapping;
-        t.repeat.set(24, 24);
+        t.repeat.set(WERELD / 8, WERELD / 8);
         t.colorSpace = THREE.SRGBColorSpace;
         return t;
     } catch (e) {
@@ -431,32 +433,138 @@ function spawneVijand(x, z, type) {
     return v;
 }
 
+function maakKasteel(kx, kz, s) {
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    const kasteel = new THREE.Group();
+    const muurN = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 0.8), steenMat); muurN.position.set(0, 1.5, -9); kasteel.add(muurN);
+    const muurZ = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 0.8), steenMat); muurZ.position.set(0, 1.5, 9); kasteel.add(muurZ);
+    const muurW = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 18), steenMat); muurW.position.set(-9, 1.5, 0); kasteel.add(muurW);
+    const muurO1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 7), steenMat); muurO1.position.set(9, 1.5, -5.5); kasteel.add(muurO1);
+    const muurO2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 7), steenMat); muurO2.position.set(9, 1.5, 5.5); kasteel.add(muurO2);
+    [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach((pp) => {
+        const toren = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 7, 8), steenMat);
+        toren.position.set(pp[0], 3.5, pp[1]);
+        kasteel.add(toren);
+    });
+    const keep = new THREE.Mesh(new THREE.BoxGeometry(6, 4.5, 6), steenMat); keep.position.set(-2, 2.25, -2); kasteel.add(keep);
+    const dak = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0x1a2138 }));
+    dak.position.set(-2, 5.8, -2); dak.rotation.y = Math.PI / 4; kasteel.add(dak);
+    kasteel.scale.setScalar(s);
+    kasteel.position.set(kx, 0, kz);
+    scene.add(kasteel);
+    plaatsBlob(kx, kz, 11 * s);
+    world.obstakels.push({ x: kx, z: kz, r: 10 * s });
+    [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach((pp) => world.obstakels.push({ x: kx + pp[0] * s, z: kz + pp[1] * s, r: 1.6 * s }));
+    [[11.5, -3], [11.5, 3]].forEach((pp) => {
+        const paal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), new THREE.MeshLambertMaterial({ color: 0x11131c }));
+        paal.position.set(kx + pp[0] * s, 0.85, kz + pp[1] * s);
+        scene.add(paal);
+        const vlam = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
+        vlam.position.set(kx + pp[0] * s, 1.85, kz + pp[1] * s);
+        scene.add(vlam);
+        world.torches.push({ vlam, licht: null, seed: Math.random() * 10 });
+    });
+    const kl = new THREE.PointLight(0xff9d3c, 1.8, 11 * s);
+    kl.position.set(kx + 11.5 * s, 2.1, kz);
+    scene.add(kl);
+    world.torches.push({ vlam: world.torches[world.torches.length - 1].vlam, licht: kl, seed: Math.random() * 10 });
+}
+
+function maakToren(tx, tz) {
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    const paal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 7, 8), steenMat);
+    paal.position.set(tx, 3.5, tz);
+    scene.add(paal);
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.3, 2.8), steenMat);
+    platform.position.set(tx, 7.15, tz);
+    scene.add(platform);
+    const vlam = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
+    vlam.position.set(tx, 7.75, tz);
+    scene.add(vlam);
+    const licht = new THREE.PointLight(0xff9d3c, 1.6, 12);
+    licht.position.set(tx, 7.95, tz);
+    scene.add(licht);
+    world.torches.push({ vlam, licht, seed: Math.random() * 10 });
+    plaatsBlob(tx, tz, 1.4);
+    world.obstakels.push({ x: tx, z: tz, r: 1.4 });
+}
+
+function maakSteencirkel(sx, sz) {
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const steen = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 2.4, 6), steenMat);
+        steen.position.set(sx + Math.cos(a) * 3, 1.2, sz + Math.sin(a) * 3);
+        steen.rotation.z = KANS(-0.12, 0.12);
+        scene.add(steen);
+    }
+    const licht = new THREE.PointLight(0x9fc2e8, 1.2, 10);
+    licht.position.set(sx, 3, sz);
+    scene.add(licht);
+    plaatsBlob(sx, sz, 3.6);
+    world.obstakels.push({ x: sx, z: sz, r: 3.6 });
+}
+
+function maakKerkhof(kx, kz) {
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    for (let i = 0; i < 12; i++) {
+        const x = kx + KANS(-4.5, 4.5);
+        const z = kz + KANS(-4.5, 4.5);
+        const graf = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, 0.16), steenMat);
+        graf.position.set(x, 0.45, z);
+        graf.rotation.set(KANS(-0.15, 0.15), KANS(0, 6), KANS(-0.2, 0.2));
+        scene.add(graf);
+    }
+    const licht = new THREE.PointLight(0x6a7a99, 1.0, 10);
+    licht.position.set(kx, 2.5, kz);
+    scene.add(licht);
+    plaatsBlob(kx, kz, 6);
+    world.obstakels.push({ x: kx, z: kz, r: 6 });
+}
+
+function maakKampvuur(cx, cz) {
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.22, 6, 10), steenMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(cx, 0.12, cz);
+    scene.add(ring);
+    const vlam = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
+    vlam.position.set(cx, 0.45, cz);
+    scene.add(vlam);
+    const licht = new THREE.PointLight(0xff9d3c, 1.5, 9);
+    licht.position.set(cx, 0.9, cz);
+    scene.add(licht);
+    world.torches.push({ vlam, licht, seed: Math.random() * 10 });
+    plaatsBlob(cx, cz, 0.9);
+    world.obstakels.push({ x: cx, z: cz, r: 0.9 });
+}
+
 function bouwWereld() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x070b18);
-    scene.fog = new THREE.FogExp2(0x131c36, 0.02);
+    scene.fog = new THREE.FogExp2(0x131c36, 0.015);
 
-    camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 600);
+    camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, WERELD * 2);
 
     scene.add(new THREE.HemisphereLight(0x2a3a66, 0x0a0d18, 1.25));
     scene.add(new THREE.AmbientLight(0x223355, 0.55));
     const maanLicht = new THREE.DirectionalLight(0x9fc2e8, 0.7);
-    maanLicht.position.set(-60, 90, -120);
+    maanLicht.position.set(-WERELD * 0.5, WERELD * 0.55, -WERELD * 1.1);
     scene.add(maanLicht);
 
     const sterPos = [];
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1400; i++) {
         const a = Math.random() * Math.PI * 2;
         const e = Math.random() * Math.PI * 0.45 + 0.05;
-        const r = 380;
+        const r = WERELD * 1.9;
         sterPos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
     }
     const sterGeo = new THREE.BufferGeometry();
     sterGeo.setAttribute('position', new THREE.Float32BufferAttribute(sterPos, 3));
     scene.add(new THREE.Points(sterGeo, new THREE.PointsMaterial({ color: 0xcfd8e8, size: 2.2, sizeAttenuation: false, fog: false })));
 
-    const maan = new THREE.Mesh(new THREE.CircleGeometry(16, 32), new THREE.MeshBasicMaterial({ color: 0xcfd8e8, fog: false }));
-    maan.position.set(-150, 160, -330);
+    const maan = new THREE.Mesh(new THREE.CircleGeometry(WERELD * 0.05, 32), new THREE.MeshBasicMaterial({ color: 0xcfd8e8, fog: false }));
+    maan.position.set(-WERELD * 0.5, WERELD * 0.55, -WERELD * 1.1);
     maan.lookAt(0, 0, 0);
     scene.add(maan);
 
@@ -464,31 +572,56 @@ function bouwWereld() {
     const grondMat = grondTex
         ? new THREE.MeshLambertMaterial({ map: grondTex, color: 0xffffff })
         : new THREE.MeshLambertMaterial({ color: 0x24304e });
-    const grond = new THREE.Mesh(new THREE.PlaneGeometry(WERELD + 40, WERELD + 40), grondMat);
+    const grond = new THREE.Mesh(new THREE.PlaneGeometry(WERELD + 80, WERELD + 80), grondMat);
     grond.rotation.x = -Math.PI / 2;
     scene.add(grond);
 
     world = { obstakels: [], relikwieen: [], torches: [], npcs: [], barriereMesh: [], boss: null, roodLicht: null, poortMeldingGedaan: false };
 
-    for (let i = 0; i < 44; i++) {
-        const x = KANS(-RAND, RAND);
-        const z = KANS(-RAND, RAND);
-        if (Math.hypot(x - TROON.x, z - TROON.z) < 16) continue;
-        if (Math.hypot(x, z - 30) < 6) continue;
-        if (RELIKWIE_POS.some((p) => Math.hypot(x - p[0], z - p[1]) < 5)) continue;
-        if (Math.hypot(x + 45, z - 25) < 9) continue;
-        if (Math.abs(z - POORT_Z) < 6 && Math.abs(x) < 8) continue;
-        if (Math.hypot(x + 62, z + 55) < 13) continue;
-        if (Math.hypot(x + 20, z + 45) < 9) continue;
-        if (Math.hypot(x - 30, z - 45) < 9) continue;
-        if (Math.hypot(x - 6, z - 8) < 6) continue;
+    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
+    const vrij = [
+        { x: TROON.x, z: TROON.z, r: 17 },
+        { x: 0, z: 30, r: 8 },
+        { x: -45, z: 25, r: 11 },
+        { x: 0, z: POORT_Z, r: 9 },
+        { x: -20, z: -45, r: 9 },
+        { x: 30, z: 45, r: 9 },
+        { x: 6, z: 8, r: 6 },
+        { x: -62, z: -55, r: 14 },
+        { x: 150, z: 130, r: 13 },
+        { x: -160, z: -130, r: 15 },
+        { x: 40, z: -90, r: 6 },
+        { x: 60, z: -110, r: 9 },
+        { x: 100, z: -20, r: 4 },
+        { x: -100, z: -30, r: 4 },
+        { x: 0, z: -120, r: 4 }
+    ];
+    RELIKWIE_POS.forEach((pp) => vrij.push({ x: pp[0], z: pp[1], r: 7 }));
+    function teDicht(x, z, extra) {
+        return vrij.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + (extra || 0));
+    }
+
+    for (let i = 0; i < 230; i++) {
+        let x;
+        let z;
+        if (i < 150) {
+            const cx = KANS(-RAND, RAND);
+            const cz = KANS(-RAND, RAND);
+            x = cx + KANS(-16, 16);
+            z = cz + KANS(-16, 16);
+        } else {
+            x = KANS(-RAND, RAND);
+            z = KANS(-RAND, RAND);
+        }
+        if (Math.abs(x) > RAND || Math.abs(z) > RAND) continue;
+        if (teDicht(x, z, 2)) continue;
         const boom = new THREE.Group();
         const stam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 3.4, 6), new THREE.MeshLambertMaterial({ color: 0x0c0c14 }));
         stam.position.y = 1.7;
         boom.add(stam);
-        for (let j = 0; j < 3; j++) {
-            const kegel = new THREE.Mesh(new THREE.ConeGeometry(1.6 - j * 0.45, 2.2, 6), new THREE.MeshLambertMaterial({ color: 0x0a1020 }));
-            kegel.position.y = 3.2 + j * 1.5;
+        for (let j = 0; j < 2; j++) {
+            const kegel = new THREE.Mesh(new THREE.ConeGeometry(1.6 - j * 0.5, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x0a1020 }));
+            kegel.position.y = 3.2 + j * 1.6;
             boom.add(kegel);
         }
         boom.position.set(x, 0, z);
@@ -498,12 +631,10 @@ function bouwWereld() {
     }
 
     const struikMat = new THREE.MeshLambertMaterial({ color: 0x14241a });
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 130; i++) {
         const x = KANS(-RAND, RAND);
         const z = KANS(-RAND, RAND);
-        if (Math.hypot(x - TROON.x, z - TROON.z) < 14) continue;
-        if (Math.hypot(x, z - 30) < 5) continue;
-        if (RELIKWIE_POS.some((p) => Math.hypot(x - p[0], z - p[1]) < 4)) continue;
+        if (teDicht(x, z, 1)) continue;
         const s = KANS(0.4, 0.9);
         const struik = new THREE.Mesh(new THREE.SphereGeometry(s, 7, 6), struikMat);
         struik.position.set(x, s * 0.55, z);
@@ -512,11 +643,25 @@ function bouwWereld() {
         plaatsBlob(x, z, s * 0.8);
     }
 
-    for (let i = 0; i < 14; i++) {
+    const hoedMat = new THREE.MeshLambertMaterial({ color: 0x7a1f1f });
+    const steelMat = new THREE.MeshLambertMaterial({ color: 0x8a7a5a });
+    for (let i = 0; i < 50; i++) {
         const x = KANS(-RAND, RAND);
         const z = KANS(-RAND, RAND);
-        if (Math.hypot(x - TROON.x, z - TROON.z) < 14) continue;
-        if (Math.hypot(x, z - 30) < 5) continue;
+        if (teDicht(x, z, 0)) continue;
+        const steel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.18, 6), steelMat);
+        steel.position.set(x, 0.09, z);
+        scene.add(steel);
+        const hoed = new THREE.Mesh(new THREE.SphereGeometry(0.14, 7, 6), hoedMat);
+        hoed.position.set(x, 0.24, z);
+        hoed.scale.y = 0.6;
+        scene.add(hoed);
+    }
+
+    for (let i = 0; i < 60; i++) {
+        const x = KANS(-RAND, RAND);
+        const z = KANS(-RAND, RAND);
+        if (teDicht(x, z, 1)) continue;
         const s = KANS(0.5, 1.6);
         const rots = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), new THREE.MeshLambertMaterial({ color: 0x232a3d }));
         rots.position.set(x, s * 0.5, z);
@@ -526,37 +671,72 @@ function bouwWereld() {
         world.obstakels.push({ x, z, r: s * 0.8 });
     }
 
-    const steenMat = new THREE.MeshLambertMaterial({ color: 0x2c3654 });
-    const kasteel = new THREE.Group();
-    const muurN = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 0.8), steenMat); muurN.position.set(0, 1.5, -9); kasteel.add(muurN);
-    const muurZ = new THREE.Mesh(new THREE.BoxGeometry(18, 3, 0.8), steenMat); muurZ.position.set(0, 1.5, 9); kasteel.add(muurZ);
-    const muurW = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 18), steenMat); muurW.position.set(-9, 1.5, 0); kasteel.add(muurW);
-    const muurO1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 7), steenMat); muurO1.position.set(9, 1.5, -5.5); kasteel.add(muurO1);
-    const muurO2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 7), steenMat); muurO2.position.set(9, 1.5, 5.5); kasteel.add(muurO2);
-    [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach((p) => {
-        const toren = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 7, 8), steenMat);
-        toren.position.set(p[0], 3.5, p[1]);
-        kasteel.add(toren);
-    });
-    const keep = new THREE.Mesh(new THREE.BoxGeometry(6, 4.5, 6), steenMat); keep.position.set(-2, 2.25, -2); kasteel.add(keep);
-    const kasteelDak = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.6, 4), new THREE.MeshLambertMaterial({ color: 0x1a2138 }));
-    kasteelDak.position.set(-2, 5.8, -2); kasteelDak.rotation.y = Math.PI / 4; kasteel.add(kasteelDak);
-    kasteel.position.set(-62, 0, -55);
-    scene.add(kasteel);
-    plaatsBlob(-62, -55, 11);
-    world.obstakels.push({ x: -62, z: -55, r: 10 });
-    [[-9, -9], [9, -9], [-9, 9], [9, 9]].forEach((p) => world.obstakels.push({ x: -62 + p[0], z: -55 + p[1], r: 1.6 }));
-    [[11.5, -3], [11.5, 3]].forEach((p) => {
+    for (let i = 0; i < 42; i++) {
+        const a = (i / 42) * Math.PI * 2 + KANS(-0.05, 0.05);
+        const rr = RAND - 2;
+        const x = Math.cos(a) * rr;
+        const z = Math.sin(a) * rr;
+        const s = KANS(2.2, 4.5);
+        const rots = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), steenMat);
+        rots.position.set(x, s * 0.5, z);
+        scene.add(rots);
+        world.obstakels.push({ x, z, r: s * 0.85 });
+    }
+
+    maakKasteel(-62, -55, 1);
+    maakKasteel(150, 130, 0.85);
+    maakKasteel(-160, -130, 1.15);
+    maakToren(100, -20);
+    maakToren(-100, -30);
+    maakToren(0, -120);
+    maakSteencirkel(40, -90);
+    maakKerkhof(60, -110);
+    let kamp = 0;
+    while (kamp < 5) {
+        const x = KANS(-RAND + 10, RAND - 10);
+        const z = KANS(-RAND + 10, RAND - 10);
+        if (teDicht(x, z, 3)) continue;
+        maakKampvuur(x, z);
+        kamp++;
+    }
+
+    const hut = new THREE.Group();
+    const huis = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), new THREE.MeshLambertMaterial({ color: 0x141a2c }));
+    huis.position.y = 1.5;
+    hut.add(huis);
+    const hutDak = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.2, 4), new THREE.MeshLambertMaterial({ color: 0x0d0d18 }));
+    hutDak.position.y = 4.1;
+    hutDak.rotation.y = Math.PI / 4;
+    hut.add(hutDak);
+    hut.position.set(-45, 0, 25);
+    scene.add(hut);
+    const lantaarn = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
+    lantaarn.position.set(-42.2, 2.2, 27.5);
+    scene.add(lantaarn);
+    const hutLicht = new THREE.PointLight(0xffb84d, 2.2, 14);
+    hutLicht.position.set(-42.2, 2.6, 27.5);
+    scene.add(hutLicht);
+    world.obstakels.push({ x: -45, z: 25, r: 3.0 });
+
+    const fakkelPos = [[-7, 12], [7, 12], [-7, -8], [7, -8], [-7, -28], [7, -28], [-8, -44], [8, -44], [-20, 10], [20, -20], [-30, -10], [30, 40], [-60, 0], [60, -30], [-12, -70], [12, -80]];
+    fakkelPos.forEach((p, i) => {
+        const f = new THREE.Group();
         const paal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), new THREE.MeshLambertMaterial({ color: 0x11131c }));
-        paal.position.set(-62 + p[0], 0.85, -55 + p[1]);
-        scene.add(paal);
+        paal.position.y = 0.85;
+        f.add(paal);
         const vlam = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
-        vlam.position.set(-62 + p[0], 1.85, -55 + p[1]);
-        scene.add(vlam);
-        const kl = new THREE.PointLight(0xff9d3c, 1.8, 11);
-        kl.position.set(-62 + p[0], 2.1, -55 + p[1]);
-        scene.add(kl);
-        world.torches.push({ vlam, licht: kl, seed: Math.random() * 10 });
+        vlam.position.y = 1.85;
+        f.add(vlam);
+        f.position.set(p[0], 0, p[1]);
+        scene.add(f);
+        let licht = null;
+        if (i % 2 === 0) {
+            licht = new THREE.PointLight(0xff9d3c, 1.7, 10);
+            licht.position.set(p[0], 2.1, p[1]);
+            scene.add(licht);
+        }
+        world.torches.push({ vlam, licht, seed: Math.random() * 10 });
+        world.obstakels.push({ x: p[0], z: p[1], r: 0.25 });
     });
 
     const vijver = new THREE.Mesh(new THREE.CircleGeometry(6, 24), new THREE.MeshLambertMaterial({ color: 0x1e3d5c, transparent: true, opacity: 0.9 }));
@@ -571,9 +751,9 @@ function bouwWereld() {
     world.obstakels.push({ x: -20, z: -45, r: 5.6 });
 
     const grot = new THREE.Group();
-    [[-3.2, 0, 2.4], [0, 1.2, 3.0], [3.2, 0, 2.4]].forEach((p) => {
-        const rots = new THREE.Mesh(new THREE.DodecahedronGeometry(p[2], 0), steenMat);
-        rots.position.set(p[0], p[2] * 0.7, p[1]);
+    [[-3.2, 0, 2.4], [0, 1.2, 3.0], [3.2, 0, 2.4]].forEach((pp) => {
+        const rots = new THREE.Mesh(new THREE.DodecahedronGeometry(pp[2], 0), steenMat);
+        rots.position.set(pp[0], pp[2] * 0.7, pp[1]);
         grot.add(rots);
     });
     grot.position.set(30, 0, 45);
@@ -587,42 +767,6 @@ function bouwWereld() {
     scene.add(kruispunt);
     plaatsBlob(6, 8, 1.1);
     world.obstakels.push({ x: 6, z: 8, r: 1.1 });
-
-    const hut = new THREE.Group();
-    const huis = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 4), new THREE.MeshLambertMaterial({ color: 0x141a2c }));
-    huis.position.y = 1.5;
-    hut.add(huis);
-    const dak = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.2, 4), new THREE.MeshLambertMaterial({ color: 0x0d0d18 }));
-    dak.position.y = 4.1;
-    dak.rotation.y = Math.PI / 4;
-    hut.add(dak);
-    hut.position.set(-45, 0, 25);
-    scene.add(hut);
-    const lantaarn = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
-    lantaarn.position.set(-42.2, 2.2, 27.5);
-    scene.add(lantaarn);
-    const hutLicht = new THREE.PointLight(0xffb84d, 2.2, 14);
-    hutLicht.position.set(-42.2, 2.6, 27.5);
-    scene.add(hutLicht);
-    world.obstakels.push({ x: -45, z: 25, r: 3.0 });
-
-    const fakkelPos = [[-7, 12], [7, 12], [-7, -8], [7, -8], [-7, -28], [7, -28], [-8, -44], [8, -44]];
-    fakkelPos.forEach((p, i) => {
-        const f = new THREE.Group();
-        const paal = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), new THREE.MeshLambertMaterial({ color: 0x11131c }));
-        paal.position.y = 0.85;
-        f.add(paal);
-        const vlam = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb84d }));
-        vlam.position.y = 1.85;
-        f.add(vlam);
-        f.position.set(p[0], 0, p[1]);
-        scene.add(f);
-        const licht = new THREE.PointLight(0xff9d3c, 1.7, 10);
-        licht.position.set(p[0], 2.1, p[1]);
-        scene.add(licht);
-        world.torches.push({ vlam, licht, seed: Math.random() * 10 });
-        world.obstakels.push({ x: p[0], z: p[1], r: 0.25 });
-    });
 
     RELIKWIE_POS.forEach((p) => {
         const groep = new THREE.Group();
@@ -700,10 +844,29 @@ function bouwWereld() {
     speler.mesh.position.copy(speler.pos);
     scene.add(speler.mesh);
 
-    [[20, 10], [-20, -15], [30, -45], [-30, 45], [50, -10], [-50, -30], [40, 30], [-35, 20], [10, -40], [-10, 55]].forEach((p) => spawneVijand(p[0], p[1]));
-    spawneVijand(-55, -48, 'bloedschim');
-    spawneVijand(-26, -40, 'bloedschim');
+    let n = 0;
+    while (n < 18) {
+        const x = KANS(-RAND + 8, RAND - 8);
+        const z = KANS(-RAND + 8, RAND - 8);
+        if (teDicht(x, z, 12)) continue;
+        spawneVijand(x, z);
+        n++;
+    }
+    spawneVijand(150, 122, 'bloedschim');
+    spawneVijand(-160, -122, 'bloedschim');
+    spawneVijand(40, -96, 'bloedschim');
+    spawneVijand(60, -116, 'bloedschim');
     spawneVijand(9, -46, 'bloedschim');
+    spawneVijand(-24, -40, 'bloedschim');
+
+    let d = 0;
+    while (d < 30) {
+        const x = KANS(-RAND + 8, RAND - 8);
+        const z = KANS(-RAND + 8, RAND - 8);
+        if (teDicht(x, z, 2)) continue;
+        spawnDrankje(x, z);
+        d++;
+    }
 }
 
 function burst(pos, kleur, n) {
@@ -720,6 +883,13 @@ function spawnOrb(x, z) {
     m.position.set(x, 0.8, z);
     scene.add(m);
     orbs.push({ mesh: m, x, z, seed: Math.random() * 10 });
+}
+
+function spawnDrankje(x, z) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff4455 }));
+    m.position.set(x, 0.7, z);
+    scene.add(m);
+    drankjes.push({ mesh: m, x, z, seed: Math.random() * 10 });
 }
 
 function sfx(type) {
@@ -1113,6 +1283,42 @@ function updateBoss(dt) {
     }
 }
 
+function tekenMinimap() {
+    const c = $('hud-map');
+    if (!c || !c.getContext) return;
+    const ctx = c.getContext('2d');
+    const W = c.width;
+    const H = c.height;
+    const schaal = W / WERELD;
+    const mx = (x) => W / 2 + x * schaal;
+    const mz = (z) => H / 2 + z * schaal;
+    ctx.fillStyle = 'rgba(4,5,9,0.72)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#d4af37';
+    world.relikwieen.forEach((r) => {
+        if (!r.genomen) ctx.fillRect(mx(r.x) - 2, mz(r.z) - 2, 4, 4);
+    });
+    ctx.fillStyle = '#9fc2e8';
+    world.npcs.forEach((n) => ctx.fillRect(mx(n.x) - 2, mz(n.z) - 2, 4, 4));
+    ctx.fillStyle = '#ff3333';
+    vijanden.forEach((v) => ctx.fillRect(mx(v.mesh.position.x) - 1.5, mz(v.mesh.position.z) - 1.5, 3, 3));
+    if (world.boss && world.boss.hp > 0) {
+        ctx.fillStyle = '#8f1d1d';
+        ctx.fillRect(mx(world.boss.mesh.position.x) - 3, mz(world.boss.mesh.position.z) - 3, 6, 6);
+    }
+    ctx.save();
+    ctx.translate(mx(speler.pos.x), mz(speler.pos.z));
+    ctx.rotate(Math.atan2(Math.sin(speler.richting), -Math.cos(speler.richting)));
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(4, 4);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
 function update(dt) {
     if (state.mode === 'playing') {
         state.tijd += dt;
@@ -1202,6 +1408,21 @@ function update(dt) {
                 melding('Een herinnering keert terug — +15 levens');
             }
         });
+        drankjes.slice().forEach((d) => {
+            if (Math.hypot(d.x - speler.pos.x, d.z - speler.pos.z) < 1.4) {
+                scene.remove(d.mesh);
+                drankjes.splice(drankjes.indexOf(d), 1);
+                state.hp = clamp(state.hp + 10, 0, state.maxHp);
+                sfx('relikwie');
+                burst(new THREE.Vector3(d.x, 0.7, d.z), 0xff4455, 6);
+                updateHUD();
+            }
+        });
+        mapAcc += dt;
+        if (mapAcc > 0.25) {
+            mapAcc = 0;
+            tekenMinimap();
+        }
         updateVijanden(dt);
         updateBoss(dt);
         const n = dichtstbijzijndeNpc();
@@ -1279,6 +1500,10 @@ function visuals(dt) {
             scene.remove(p.mesh);
             deeltjes.splice(deeltjes.indexOf(p), 1);
         }
+    });
+    drankjes.forEach((d) => {
+        d.mesh.rotation.y += dt * 2;
+        d.mesh.position.y = 0.7 + Math.sin(tTot * 2.5 + d.seed) * 0.08;
     });
     if (world.roodLicht) world.roodLicht.intensity = 2.4 + Math.sin(tTot * 2.2) * 0.5;
     const afstand = 5.6 - cam.pitch * 2.0;
@@ -1513,6 +1738,7 @@ function init() {
     DEBUG.visuals = visuals;
     DEBUG.world = () => world;
     DEBUG.vijanden = () => vijanden;
+    DEBUG.drankjes = () => drankjes;
     DEBUG.internals = {
         praat,
         aanval,
